@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   const remainingSeconds = getRemainingRoomSeconds(room.id);
 
   if (room.status !== 'active' || !remainingSeconds) {
-    return Response.json({ error: 'Room is no longer active' }, { status: 410 });
+    return Response.json({ error: 'Room is no longer active', status: room.status }, { status: 410 });
   }
 
   const apiKey = process.env.LIVEKIT_API_KEY;
@@ -48,7 +48,8 @@ export async function GET(req: NextRequest) {
   }
 
   const at = new AccessToken(apiKey, apiSecret, {
-    identity: `${role}-${crypto.randomUUID()}`,
+    // One guide per room: opening the room again replaces the earlier window instead of doubling the audio.
+    identity: role === 'guide' ? `guide-${room.id}` : `listener-${crypto.randomUUID()}`,
     name: role === 'guide' ? 'Guide' : 'Visitor',
     ttl: remainingSeconds,
   });

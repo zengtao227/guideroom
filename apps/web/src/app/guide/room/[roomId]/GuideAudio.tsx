@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LiveKitRoom,
@@ -8,9 +8,10 @@ import {
   useLocalParticipant,
   useParticipants,
 } from '@livekit/components-react';
-import { ConnectionState, MediaDeviceFailure } from 'livekit-client';
+import { ConnectionState, type DisconnectReason } from 'livekit-client';
 import { endRoomAction } from './actions';
 import { useTranslation } from '@/contexts/LanguageContext';
+import { type ConnectionLoss, lossFromReason, requestToken } from '@/lib/livekit-session';
 
 type GuideAudioProps = {
   roomId: string;
@@ -19,50 +20,35 @@ type GuideAudioProps = {
 };
 
 type MicPermissionState = PermissionState | 'unsupported' | 'unknown';
-type GuideRoomTranslations = ReturnType<typeof useTranslation>['t']['guideRoom'];
+type MicProblem =
+  | 'micInsecureContext'
+  | 'micUnsupportedBrowser'
+  | 'micPermissionDenied'
+  | 'micNotFound'
+  | 'micNotReadable'
+  | 'micAccessFailed';
 
-function explainMicStartupError(error: unknown, guideRoom: GuideRoomTranslations): string | null {
-  const errorName = error instanceof Error ? error.name : '';
-  const errorMessage = error instanceof Error ? error.message : String(error ?? '');
-  const normalizedError = `${errorName} ${errorMessage}`.toLowerCase();
-
-  if (normalizedError.includes('permission') || normalizedError.includes('notallowed')) {
-    return guideRoom.micPermissionDenied;
-  }
-
-  if (normalizedError.includes('notfound') || normalizedError.includes('devicesnotfound')) {
-    return guideRoom.micNotFound;
-  }
-
-  if (
-    normalizedError.includes('notreadable') ||
-    normalizedError.includes('trackstart') ||
-    normalizedError.includes('deviceinuse') ||
-    normalizedError.includes('in use')
-  ) {
-    return guideRoom.micNotReadable;
-  }
-
+function findMicProblem(): MicProblem | null {
+  if (!window.isSecureContext) return 'micInsecureContext';
+  if (!navigator.mediaDevices?.getUserMedia) return 'micUnsupportedBrowser';
   return null;
 }
 
-function GuideControls({
-  roomId,
-  guideToken,
-  startupMicError,
-}: {
-  roomId: string;
-  guideToken: string;
-  startupMicError: string | null;
-}) {
+function explainMicError(error: unknown): MicProblem {
+  const name = error instanceof Error ? error.name : String(error ?? '');
+
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return 'micPermissionDenied';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'micNotFound';
+  if (name === 'NotReadableError' || name === 'TrackStartError') return 'micNotReadable';
+  return 'micAccessFailed';
+}
+
+function GuideControls() {
   const { isMicrophoneEnabled, localParticipant } = useLocalParticipant();
   const participants = useParticipants();
   const connectionState = useConnectionState();
-  const router = useRouter();
-  const [isEnding, setIsEnding] = useState(false);
-  const [endError, setEndError] = useState(false);
   const [isRequestingMic, setIsRequestingMic] = useState(false);
-  const [micError, setMicError] = useState<string | null>(startupMicError);
+  const [micError, setMicError] = useState<MicProblem | null>(null);
   const [micPermissionState, setMicPermissionState] = useState<MicPermissionState>('unknown');
   const permissionStatusRef = useRef<PermissionStatus | null>(null);
   const { t } = useTranslation();
@@ -70,42 +56,25 @@ function GuideControls({
 
   const isConnected = connectionState === ConnectionState.Connected;
   const listenerCount = participants.filter((p) => p.identity.startsWith('listener-')).length;
+  // Rendered only after a token was fetched, so window is always available here.
+  const micProblem = findMicProblem() ?? micError;
 
   useEffect(() => {
-    setMicError(startupMicError);
-  }, [startupMicError]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    if (!window.isSecureContext) {
-      setMicError(g.micInsecureContext);
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMicError(g.micUnsupportedBrowser);
-      return;
-    }
-
-    if (!navigator.permissions?.query) {
-      setMicPermissionState('unsupported');
-      return;
-    }
-
     let isMounted = true;
 
-    navigator.permissions
-      .query({ name: 'microphone' as PermissionName })
-      .then((status) => {
+    async function watchMicPermission() {
+      try {
+        const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
         if (!isMounted) return;
         permissionStatusRef.current = status;
         setMicPermissionState(status.state);
         status.onchange = () => setMicPermissionState(status.state);
-      })
-      .catch(() => {
+      } catch {
         if (isMounted) setMicPermissionState('unsupported');
-      });
+      }
+    }
+
+    void watchMicPermission();
 
     return () => {
       isMounted = false;
@@ -113,24 +82,13 @@ function GuideControls({
         permissionStatusRef.current.onchange = null;
       }
     };
-  }, [g.micInsecureContext, g.micUnsupportedBrowser]);
+  }, []);
 
-  function explainMicError(error: unknown): string {
-    const name = error instanceof Error ? error.name : String(error ?? '');
-
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-      return g.micPermissionDenied;
-    }
-
-    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-      return g.micNotFound;
-    }
-
-    if (name === 'NotReadableError' || name === 'TrackStartError') {
-      return g.micNotReadable;
-    }
-
-    return g.micAccessFailed;
+  function connectionLabel(): string {
+    if (isConnected) return g.statusActive;
+    if (connectionState === ConnectionState.Reconnecting) return g.statusReconnecting;
+    if (connectionState === ConnectionState.SignalReconnecting) return g.statusReconnecting;
+    return g.statusConnecting;
   }
 
   function permissionLabel(): string {
@@ -141,21 +99,16 @@ function GuideControls({
     return g.micPermissionUnknown;
   }
 
+  function micButtonLabel(): string {
+    if (isRequestingMic) return g.micRequesting;
+    return isMicrophoneEnabled ? g.stopSpeaking : g.startSpeaking;
+  }
+
   async function toggleMic() {
     setIsRequestingMic(true);
     setMicError(null);
 
     try {
-      if (!isMicrophoneEnabled && typeof window !== 'undefined') {
-        if (!window.isSecureContext) {
-          throw new DOMException(g.micInsecureContext, 'NotAllowedError');
-        }
-
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new DOMException(g.micUnsupportedBrowser, 'NotFoundError');
-        }
-      }
-
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
     } catch (error) {
       setMicError(explainMicError(error));
@@ -163,6 +116,54 @@ function GuideControls({
       setIsRequestingMic(false);
     }
   }
+
+  return (
+    <>
+      <dl className="mt-6 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div>
+          <dt className="text-xs text-slate-500">{g.status}</dt>
+          <dd className="mt-1 text-sm font-semibold">{connectionLabel()}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">{g.listeners}</dt>
+          <dd className="mt-1 text-sm font-semibold">{listenerCount}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">{g.microphone}</dt>
+          <dd className="mt-1 text-sm font-semibold">{isMicrophoneEnabled ? g.micOn : g.micOff}</dd>
+        </div>
+      </dl>
+
+      {micProblem && (
+        <div className="mt-6 rounded-2xl bg-red-50 p-5 text-sm leading-6 text-red-700 ring-1 ring-red-200">
+          <p className="font-semibold">{g[micProblem]}</p>
+          <p className="mt-2">{g.micEnableHelp}</p>
+        </div>
+      )}
+
+      <button
+        onClick={toggleMic}
+        disabled={!isConnected || isRequestingMic}
+        className={`mt-6 w-full rounded-full px-5 py-4 text-sm font-semibold disabled:opacity-40 ${
+          isMicrophoneEnabled
+            ? 'bg-slate-950 text-white'
+            : 'bg-slate-200 text-slate-800'
+        }`}
+      >
+        {micButtonLabel()}
+      </button>
+      <p className="mt-2 text-center text-xs text-slate-500">{permissionLabel()}</p>
+    </>
+  );
+}
+
+function EndRoomButton({ roomId, guideToken }: { roomId: string; guideToken: string }) {
+  const router = useRouter();
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isEnding, setIsEnding] = useState(false);
+  const [endError, setEndError] = useState(false);
+  const { t } = useTranslation();
+  const { guideRoom: g } = t;
 
   async function handleEndRoom() {
     setIsEnding(true);
@@ -176,123 +177,119 @@ function GuideControls({
     }
   }
 
+  if (!isConfirming) {
+    return (
+      <button
+        onClick={() => setIsConfirming(true)}
+        className="mt-6 w-full rounded-full border border-red-200 px-5 py-4 text-sm font-semibold text-red-700"
+      >
+        {g.endRoom}
+      </button>
+    );
+  }
+
   return (
-    <>
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-          <p className="text-xs uppercase text-slate-500">{g.status}</p>
-          <p className="mt-2 font-semibold">
-            {isConnected ? g.statusActive : connectionState}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-          <p className="text-xs uppercase text-slate-500">{g.listeners}</p>
-          <p className="mt-2 font-semibold">{listenerCount} {g.listenersConnected}</p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-          <p className="text-xs uppercase text-slate-500">{g.microphone}</p>
-          <p className="mt-2 font-semibold">
-            {isMicrophoneEnabled ? g.micOn : g.micOff}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">{permissionLabel()}</p>
-        </div>
-      </div>
-
-      {micError && (
-        <div className="mt-6 rounded-2xl bg-red-50 p-5 text-sm leading-6 text-red-700 ring-1 ring-red-200">
-          <p className="font-semibold">{micError}</p>
-          <p className="mt-2">{g.micEnableHelp}</p>
-        </div>
-      )}
-
-      <div className="mt-8 flex flex-col gap-3">
+    <div className="mt-6 rounded-2xl bg-red-50 p-5 ring-1 ring-red-200">
+      <p className="text-sm font-semibold text-red-700">{g.endRoomConfirm}</p>
+      <div className="mt-4 grid grid-cols-2 gap-3">
         <button
-          onClick={toggleMic}
-          disabled={!isConnected || isRequestingMic}
-          className={`w-full rounded-full px-5 py-4 text-sm font-semibold disabled:opacity-40 ${
-            isMicrophoneEnabled
-              ? 'bg-slate-950 text-white'
-              : 'bg-slate-200 text-slate-800'
-          }`}
+          onClick={() => setIsConfirming(false)}
+          disabled={isEnding}
+          className="rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-200 disabled:opacity-40"
         >
-          {isRequestingMic
-            ? g.micRequesting
-            : isMicrophoneEnabled
-              ? g.stopSpeaking
-              : g.startSpeaking}
+          {g.cancel}
         </button>
         <button
           onClick={handleEndRoom}
           disabled={isEnding}
-          className="w-full rounded-full border border-red-200 px-5 py-4 text-sm font-semibold text-red-700 disabled:opacity-40"
+          className="rounded-full bg-red-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40"
         >
           {isEnding ? g.ending : g.endRoom}
         </button>
-        {endError && <p role="alert" className="text-sm text-red-700">{g.endRoomFailed}</p>}
       </div>
-    </>
+      {endError && <p role="alert" className="mt-3 text-sm text-red-700">{g.endRoomFailed}</p>}
+    </div>
   );
 }
 
 export function GuideAudio({ roomId, guideToken, wsUrl }: GuideAudioProps) {
   const [token, setToken] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [startupMicError, setStartupMicError] = useState<string | null>(null);
+  const [loss, setLoss] = useState<ConnectionLoss | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const { t } = useTranslation();
   const { guideRoom: g } = t;
 
   useEffect(() => {
-    const params = new URLSearchParams({ roomId, guideToken, role: 'guide' });
+    let isCurrent = true;
 
-    fetch(`/api/livekit-token?${params.toString()}`)
-      .then((r) => r.json())
-      .then((data: { token?: string; error?: string }) => {
-        if (data.token) setToken(data.token);
-        else setError(data.error ?? g.failedToConnect);
-      })
-      .catch(() => setError(g.failedToConnect));
-  }, [roomId, guideToken, g.failedToConnect]);
+    void requestToken({ roomId, guideToken, role: 'guide' }).then((result) => {
+      if (!isCurrent) return;
+      if ('token' in result) setToken(result.token);
+      else setLoss(result.loss);
+    });
 
-  if (error) {
-    return <p className="mt-8 text-sm text-red-600">{error}</p>;
+    return () => {
+      isCurrent = false;
+    };
+  }, [roomId, guideToken, attempt]);
+
+  // Clearing the token unmounts LiveKitRoom, so only the reconnect button starts a new session.
+  const endSession = useCallback((nextLoss: ConnectionLoss) => {
+    setToken(null);
+    setLoss(nextLoss);
+  }, []);
+  const handleDisconnected = useCallback(
+    (reason?: DisconnectReason) => endSession(lossFromReason(reason)),
+    [endSession],
+  );
+  const handleError = useCallback(() => endSession('dropped'), [endSession]);
+
+  function reconnect() {
+    setLoss(null);
+    setAttempt((current) => current + 1);
   }
 
-  if (!token) {
-    return <p className="mt-8 text-sm text-slate-400">{g.connectingToRoom}</p>;
+  if (loss === 'ended' || loss === 'expired') {
+    return (
+      <div className="mt-8 rounded-2xl bg-slate-50 p-5 ring-1 ring-slate-200">
+        <p className="font-semibold">{loss === 'ended' ? g.roomEnded : g.roomExpired}</p>
+      </div>
+    );
   }
 
   return (
-    <LiveKitRoom
-      serverUrl={wsUrl}
-      token={token}
-      connect
-      audio
-      video={false}
-      onError={(liveKitError) => {
-        const micStartupError = explainMicStartupError(liveKitError, g);
+    <>
+      {token && (
+        <LiveKitRoom
+          serverUrl={wsUrl}
+          token={token}
+          connect
+          audio={false}
+          video={false}
+          onDisconnected={handleDisconnected}
+          onError={handleError}
+        >
+          <GuideControls />
+        </LiveKitRoom>
+      )}
 
-        if (micStartupError) {
-          setStartupMicError(micStartupError);
-          return;
-        }
+      {!token && !loss && <p className="mt-8 text-sm text-slate-400">{g.connectingToRoom}</p>}
 
-        setError(liveKitError.message || g.failedToConnect);
-      }}
-      onMediaDeviceFailure={(failure, kind) => {
-        if (!kind || kind === 'audioinput') {
-          if (failure === MediaDeviceFailure.PermissionDenied) {
-            setStartupMicError(g.micPermissionDenied);
-          } else if (failure === MediaDeviceFailure.NotFound) {
-            setStartupMicError(g.micNotFound);
-          } else if (failure === MediaDeviceFailure.DeviceInUse) {
-            setStartupMicError(g.micNotReadable);
-          } else {
-            setStartupMicError(g.micAccessFailed);
-          }
-        }
-      }}
-    >
-      <GuideControls roomId={roomId} guideToken={guideToken} startupMicError={startupMicError} />
-    </LiveKitRoom>
+      {loss && (
+        <div role="alert" className="mt-6 rounded-2xl bg-red-50 p-5 ring-1 ring-red-200">
+          <p className="text-sm font-semibold leading-6 text-red-700">
+            {loss === 'openedElsewhere' ? g.openedElsewhere : g.connectionLost}
+          </p>
+          <button
+            onClick={reconnect}
+            className="mt-4 w-full rounded-full bg-slate-950 px-5 py-4 text-sm font-semibold text-white"
+          >
+            {g.reconnect}
+          </button>
+        </div>
+      )}
+
+      <EndRoomButton roomId={roomId} guideToken={guideToken} />
+    </>
   );
 }

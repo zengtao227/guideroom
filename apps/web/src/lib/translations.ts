@@ -36,14 +36,12 @@ export type Translations = {
     roomId: string;
     status: string;
     statusActive: string;
-    statusEnded: string;
-    statusExpired: string;
-    sessionTime: string;
+    statusConnecting: string;
+    statusReconnecting: string;
     expiresAt: string;
     roomEnded: string;
     roomExpired: string;
     listeners: string;
-    listenersConnected: string;
     microphone: string;
     micOn: string;
     micOff: string;
@@ -52,9 +50,15 @@ export type Translations = {
     ending: string;
     endRoom: string;
     endRoomFailed: string;
+    endRoomConfirm: string;
+    cancel: string;
     listenerLink: string;
+    copyLink: string;
+    linkCopied: string;
     connectingToRoom: string;
-    failedToConnect: string;
+    connectionLost: string;
+    openedElsewhere: string;
+    reconnect: string;
     micPermissionGranted: string;
     micPermissionPrompt: string;
     micPermissionDenied: string;
@@ -78,12 +82,21 @@ export type Translations = {
     retry: string;
     connectedLive: string;
     connecting: string;
+    waitingForGuide: string;
+    guideNotSpeaking: string;
+    keepPageOpen: string;
+    connectionLost: string;
+    connectionLostHint: string;
     audioPlaying: string;
     roomEnded: string;
     roomExpired: string;
     sessionExpired: string;
     guideClosedSession: string;
-    guideLeft: string;
+  };
+  notFound: {
+    heading: string;
+    hint: string;
+    home: string;
   };
 };
 
@@ -103,10 +116,10 @@ const en: Translations = {
   createRoom: {
     back: '← Back',
     heading: 'Create a GuideRoom',
-    subheading: 'Choose the session time you want to purchase. Team name and guide name are optional.',
+    subheading: 'Choose the session time. Team name and guide name are optional.',
     titleLabel: 'Team or room name (optional)',
     titlePlaceholder: 'Basel Old Town Tour',
-    durationLabel: 'Session time to purchase',
+    durationLabel: 'Session time',
     duration1h: '1 hour',
     duration4h: '4 hours',
     guideNameLabel: 'Guide name (optional)',
@@ -121,14 +134,12 @@ const en: Translations = {
     roomId: 'Room ID:',
     status: 'Status',
     statusActive: 'Active',
-    statusEnded: 'Ended',
-    statusExpired: 'Expired',
-    sessionTime: 'Session time',
+    statusConnecting: 'Connecting…',
+    statusReconnecting: 'Reconnecting…',
     expiresAt: 'Expires at',
     roomEnded: 'This room has ended.',
     roomExpired: 'This room has expired.',
     listeners: 'Listeners',
-    listenersConnected: 'connected',
     microphone: 'Microphone',
     micOn: 'On',
     micOff: 'Off',
@@ -137,9 +148,15 @@ const en: Translations = {
     ending: 'Ending…',
     endRoom: 'End room',
     endRoomFailed: 'Could not end the room. Please try again.',
+    endRoomConfirm: 'End the room for everyone? This cannot be undone.',
+    cancel: 'Cancel',
     listenerLink: 'Listener link',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
     connectingToRoom: 'Connecting to room…',
-    failedToConnect: 'Failed to connect to room',
+    connectionLost: 'No connection to the room. Listeners cannot hear you. Check your internet connection, then reconnect.',
+    openedElsewhere: 'This room was opened in another window, so this one was disconnected.',
+    reconnect: 'Reconnect',
     micPermissionGranted: 'Microphone permission granted',
     micPermissionPrompt: 'Tap the button if the browser asks for microphone permission',
     micPermissionDenied: 'Microphone permission was denied',
@@ -163,12 +180,21 @@ const en: Translations = {
     retry: 'Retry',
     connectedLive: 'Connected — listening live',
     connecting: 'Connecting…',
+    waitingForGuide: 'Waiting for the guide',
+    guideNotSpeaking: 'The guide is not speaking right now',
+    keepPageOpen: 'Keep this page open. You will hear the guide as soon as they speak.',
+    connectionLost: 'Connection lost',
+    connectionLostHint: 'Check your internet connection, then tap Retry.',
     audioPlaying: 'Audio is playing. Use your earphones for the best experience.',
     roomEnded: 'This room has ended.',
     roomExpired: 'This room has expired.',
-    sessionExpired: 'The purchased session time is over.',
+    sessionExpired: 'The session time is over.',
     guideClosedSession: 'The guide has closed the session.',
-    guideLeft: 'The guide has left. The session may have ended.',
+  },
+  notFound: {
+    heading: 'This link is not valid.',
+    hint: 'Ask your guide to show the QR code again.',
+    home: 'Go to the start page',
   },
 };
 
@@ -188,10 +214,10 @@ const zh: Translations = {
   createRoom: {
     back: '← 返回',
     heading: '创建 GuideRoom',
-    subheading: '请选择需要购买的使用时长。团队名称和导游姓名都是可选项。',
+    subheading: '请选择使用时长。团队名称和导游姓名都是可选项。',
     titleLabel: '团队或房间名称（可选）',
     titlePlaceholder: '巴塞尔老城导览',
-    durationLabel: '需要购买的使用时长',
+    durationLabel: '使用时长',
     duration1h: '1小时',
     duration4h: '4小时',
     guideNameLabel: '导游姓名（可选）',
@@ -206,14 +232,12 @@ const zh: Translations = {
     roomId: '房间ID：',
     status: '状态',
     statusActive: '进行中',
-    statusEnded: '已结束',
-    statusExpired: '已过期',
-    sessionTime: '购买时长',
+    statusConnecting: '连接中…',
+    statusReconnecting: '重连中…',
     expiresAt: '到期时间',
     roomEnded: '此房间已结束。',
     roomExpired: '此房间已过期。',
     listeners: '听众',
-    listenersConnected: '已连接',
     microphone: '麦克风',
     micOn: '开启',
     micOff: '关闭',
@@ -222,9 +246,15 @@ const zh: Translations = {
     ending: '结束中…',
     endRoom: '结束房间',
     endRoomFailed: '无法结束房间，请重试。',
+    endRoomConfirm: '确定结束房间吗？所有听众都会断开，且无法恢复。',
+    cancel: '取消',
     listenerLink: '收听链接',
+    copyLink: '复制链接',
+    linkCopied: '已复制',
     connectingToRoom: '正在连接房间…',
-    failedToConnect: '连接房间失败',
+    connectionLost: '与房间的连接已断开，听众听不到你。请检查网络后重新连接。',
+    openedElsewhere: '此房间已在另一个窗口打开，本窗口已断开。',
+    reconnect: '重新连接',
     micPermissionGranted: '麦克风权限已允许',
     micPermissionPrompt: '如果浏览器弹出麦克风授权，请点击允许',
     micPermissionDenied: '麦克风权限已被拒绝',
@@ -248,12 +278,21 @@ const zh: Translations = {
     retry: '重试',
     connectedLive: '已连接 — 正在直播收听',
     connecting: '连接中…',
+    waitingForGuide: '等待导游加入',
+    guideNotSpeaking: '导游暂未讲话',
+    keepPageOpen: '请保持此页面打开，导游讲话时会自动播放。',
+    connectionLost: '连接已断开',
+    connectionLostHint: '请检查网络，然后点击“重试”。',
     audioPlaying: '音频正在播放，建议使用耳机以获得最佳体验。',
     roomEnded: '此房间已结束。',
     roomExpired: '此房间已过期。',
-    sessionExpired: '购买的使用时长已经结束。',
+    sessionExpired: '使用时长已经结束。',
     guideClosedSession: '导游已关闭本次导览。',
-    guideLeft: '导游已离开房间，导览可能已结束。',
+  },
+  notFound: {
+    heading: '链接无效',
+    hint: '请让导游重新出示二维码。',
+    home: '返回首页',
   },
 };
 
@@ -273,10 +312,10 @@ const de: Translations = {
   createRoom: {
     back: '← Zurück',
     heading: 'GuideRoom erstellen',
-    subheading: 'Wähle die Sitzungsdauer aus, die du kaufen möchtest. Teamname und Reiseführername sind optional.',
+    subheading: 'Wähle die Sitzungsdauer aus. Teamname und Reiseführername sind optional.',
     titleLabel: 'Team- oder Raumname (optional)',
     titlePlaceholder: 'Altstadt-Führung Basel',
-    durationLabel: 'Zu kaufende Sitzungsdauer',
+    durationLabel: 'Sitzungsdauer',
     duration1h: '1 Stunde',
     duration4h: '4 Stunden',
     guideNameLabel: 'Name des Führers (optional)',
@@ -291,14 +330,12 @@ const de: Translations = {
     roomId: 'Raum-ID:',
     status: 'Status',
     statusActive: 'Aktiv',
-    statusEnded: 'Beendet',
-    statusExpired: 'Abgelaufen',
-    sessionTime: 'Sitzungsdauer',
+    statusConnecting: 'Verbinde…',
+    statusReconnecting: 'Verbinde neu…',
     expiresAt: 'Läuft ab um',
     roomEnded: 'Dieser Raum wurde beendet.',
     roomExpired: 'Dieser Raum ist abgelaufen.',
     listeners: 'Zuhörer',
-    listenersConnected: 'verbunden',
     microphone: 'Mikrofon',
     micOn: 'Ein',
     micOff: 'Aus',
@@ -307,9 +344,15 @@ const de: Translations = {
     ending: 'Beende…',
     endRoom: 'Raum beenden',
     endRoomFailed: 'Der Raum konnte nicht beendet werden. Bitte erneut versuchen.',
+    endRoomConfirm: 'Raum für alle beenden? Das kann nicht rückgängig gemacht werden.',
+    cancel: 'Abbrechen',
     listenerLink: 'Zuhörer-Link',
+    copyLink: 'Link kopieren',
+    linkCopied: 'Link kopiert',
     connectingToRoom: 'Verbinde mit Raum…',
-    failedToConnect: 'Verbindung fehlgeschlagen',
+    connectionLost: 'Keine Verbindung zum Raum. Die Zuhörer hören dich nicht. Prüfe deine Internetverbindung und verbinde dich neu.',
+    openedElsewhere: 'Dieser Raum wurde in einem anderen Fenster geöffnet, daher wurde dieses getrennt.',
+    reconnect: 'Neu verbinden',
     micPermissionGranted: 'Mikrofonberechtigung erteilt',
     micPermissionPrompt: 'Tippe auf die Schaltfläche und erlaube den Mikrofonzugriff im Browser',
     micPermissionDenied: 'Mikrofonberechtigung wurde verweigert',
@@ -333,12 +376,21 @@ const de: Translations = {
     retry: 'Erneut versuchen',
     connectedLive: 'Verbunden — Live-Übertragung',
     connecting: 'Verbinde…',
+    waitingForGuide: 'Warten auf den Reiseführer',
+    guideNotSpeaking: 'Der Reiseführer spricht gerade nicht',
+    keepPageOpen: 'Lass diese Seite geöffnet. Du hörst den Reiseführer, sobald er spricht.',
+    connectionLost: 'Verbindung unterbrochen',
+    connectionLostHint: 'Prüfe deine Internetverbindung und tippe auf „Erneut versuchen“.',
     audioPlaying: 'Audio läuft. Kopfhörer für beste Erfahrung empfohlen.',
     roomEnded: 'Dieser Raum wurde beendet.',
     roomExpired: 'Dieser Raum ist abgelaufen.',
-    sessionExpired: 'Die gekaufte Sitzungsdauer ist vorbei.',
+    sessionExpired: 'Die Sitzungsdauer ist vorbei.',
     guideClosedSession: 'Der Reiseführer hat die Sitzung beendet.',
-    guideLeft: 'Der Reiseführer hat den Raum verlassen. Die Führung ist möglicherweise beendet.',
+  },
+  notFound: {
+    heading: 'Dieser Link ist ungültig.',
+    hint: 'Bitte den Reiseführer, den QR-Code noch einmal zu zeigen.',
+    home: 'Zur Startseite',
   },
 };
 
@@ -358,10 +410,10 @@ const fr: Translations = {
   createRoom: {
     back: '← Retour',
     heading: 'Créer un GuideRoom',
-    subheading: 'Choisissez la durée de session à acheter. Le nom du groupe et le nom du guide sont optionnels.',
+    subheading: 'Choisissez la durée de la session. Le nom du groupe et le nom du guide sont optionnels.',
     titleLabel: 'Nom du groupe ou de la salle (optionnel)',
     titlePlaceholder: 'Visite vieille ville de Bâle',
-    durationLabel: 'Durée de session à acheter',
+    durationLabel: 'Durée de la session',
     duration1h: '1 heure',
     duration4h: '4 heures',
     guideNameLabel: 'Nom du guide (optionnel)',
@@ -376,14 +428,12 @@ const fr: Translations = {
     roomId: 'ID salle :',
     status: 'Statut',
     statusActive: 'Actif',
-    statusEnded: 'Terminée',
-    statusExpired: 'Expirée',
-    sessionTime: 'Durée',
+    statusConnecting: 'Connexion…',
+    statusReconnecting: 'Reconnexion…',
     expiresAt: 'Expire à',
     roomEnded: 'Cette salle est terminée.',
     roomExpired: 'Cette salle a expiré.',
     listeners: 'Auditeurs',
-    listenersConnected: 'connectés',
     microphone: 'Microphone',
     micOn: 'Activé',
     micOff: 'Désactivé',
@@ -392,9 +442,15 @@ const fr: Translations = {
     ending: 'Fin…',
     endRoom: 'Terminer la salle',
     endRoomFailed: 'Impossible de fermer la salle. Veuillez réessayer.',
+    endRoomConfirm: 'Terminer la salle pour tout le monde ? Cette action est définitive.',
+    cancel: 'Annuler',
     listenerLink: 'Lien d\'écoute',
+    copyLink: 'Copier le lien',
+    linkCopied: 'Lien copié',
     connectingToRoom: 'Connexion en cours…',
-    failedToConnect: 'Échec de connexion',
+    connectionLost: 'Pas de connexion à la salle. Les auditeurs ne vous entendent pas. Vérifiez votre connexion internet, puis reconnectez-vous.',
+    openedElsewhere: 'Cette salle a été ouverte dans une autre fenêtre ; celle-ci a été déconnectée.',
+    reconnect: 'Se reconnecter',
     micPermissionGranted: 'Autorisation microphone accordée',
     micPermissionPrompt: 'Appuyez sur le bouton et autorisez le microphone dans le navigateur',
     micPermissionDenied: 'L\'autorisation du microphone a été refusée',
@@ -418,12 +474,21 @@ const fr: Translations = {
     retry: 'Réessayer',
     connectedLive: 'Connecté — écoute en direct',
     connecting: 'Connexion…',
+    waitingForGuide: 'En attente du guide',
+    guideNotSpeaking: 'Le guide ne parle pas pour le moment',
+    keepPageOpen: 'Gardez cette page ouverte. Vous entendrez le guide dès qu\'il parlera.',
+    connectionLost: 'Connexion perdue',
+    connectionLostHint: 'Vérifiez votre connexion internet, puis appuyez sur « Réessayer ».',
     audioPlaying: 'Audio en cours. Utilisez vos écouteurs pour une meilleure expérience.',
     roomEnded: 'Cette salle est terminée.',
     roomExpired: 'Cette salle a expiré.',
-    sessionExpired: 'La durée achetée est terminée.',
+    sessionExpired: 'La durée de la session est terminée.',
     guideClosedSession: 'Le guide a clôturé la session.',
-    guideLeft: 'Le guide a quitté la salle. La visite est peut-être terminée.',
+  },
+  notFound: {
+    heading: 'Ce lien n\'est pas valide.',
+    hint: 'Demandez au guide de montrer à nouveau le QR code.',
+    home: 'Aller à la page d\'accueil',
   },
 };
 

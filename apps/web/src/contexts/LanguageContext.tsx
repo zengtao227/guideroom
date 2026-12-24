@@ -1,7 +1,10 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { type Locale, type Translations, translations } from '@/lib/translations';
+
+const STORAGE_KEY = 'guideroom-locale';
+const DEFAULT_LOCALE: Locale = 'en';
 
 type LanguageContextValue = {
   locale: Locale;
@@ -10,25 +13,50 @@ type LanguageContextValue = {
 };
 
 const LanguageContext = createContext<LanguageContextValue>({
-  locale: 'en',
-  t: translations.en,
+  locale: DEFAULT_LOCALE,
+  t: translations[DEFAULT_LOCALE],
   setLocale: () => undefined,
 });
 
+const listeners = new Set<() => void>();
+let currentLocale: Locale | undefined;
+
+function isLocale(value: string | null): value is Locale {
+  return value !== null && value in translations;
+}
+
+function detectLocale(): Locale {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (isLocale(stored)) return stored;
+
+  const browserLocales = navigator.languages.map((language) => language.split('-')[0].toLowerCase());
+  return browserLocales.find(isLocale) ?? DEFAULT_LOCALE;
+}
+
+function getLocale(): Locale {
+  currentLocale ??= detectLocale();
+  return currentLocale;
+}
+
+function setLocale(next: Locale) {
+  currentLocale = next;
+  listeners.forEach((listener) => listener());
+  localStorage.setItem(STORAGE_KEY, next);
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>('en');
+  const locale = useSyncExternalStore(subscribe, getLocale, () => DEFAULT_LOCALE);
 
   useEffect(() => {
-    const stored = localStorage.getItem('guideroom-locale') as Locale | null;
-    if (stored && stored in translations) {
-      setLocaleState(stored);
-    }
-  }, []);
-
-  function setLocale(next: Locale) {
-    setLocaleState(next);
-    localStorage.setItem('guideroom-locale', next);
-  }
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   return (
     <LanguageContext.Provider value={{ locale, t: translations[locale], setLocale }}>

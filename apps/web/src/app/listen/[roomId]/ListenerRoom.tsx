@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -8,8 +8,10 @@ import {
   useConnectionState,
   useRemoteParticipants,
 } from '@livekit/components-react';
-import { ConnectionState } from 'livekit-client';
+import { ConnectionState, type DisconnectReason } from 'livekit-client';
+import { LocalTime } from '@/components/LocalTime';
 import { useTranslation } from '@/contexts/LanguageContext';
+import { type ConnectionLoss, lossFromReason, requestToken } from '@/lib/livekit-session';
 
 type ListenerRoomProps = {
   listenerToken: string;
@@ -20,64 +22,31 @@ type ListenerRoomProps = {
   expiresAt: string;
 };
 
-const GUIDE_GONE_DELAY_MS = 30_000;
-
-function formatDateTime(value: string): string {
-  return value.replace('T', ' ').slice(0, 16) + ' UTC';
-}
-
 function ActiveListener() {
-  const connectionState = useConnectionState();
-  const remoteParticipants = useRemoteParticipants();
+  const isConnected = useConnectionState() === ConnectionState.Connected;
+  const guides = useRemoteParticipants().filter((participant) => participant.identity.startsWith('guide-'));
+  const isGuideSpeaking = guides.some((guide) => guide.isMicrophoneEnabled);
   const { t } = useTranslation();
   const { listenerRoom: l } = t;
-  const [guideGone, setGuideGone] = useState(false);
-  const isConnected = connectionState === ConnectionState.Connected;
-  const hasGuide = remoteParticipants.some((participant) => participant.identity.startsWith('guide-'));
 
-  useEffect(() => {
-    if (!isConnected || hasGuide) return;
-
-    const timer = setTimeout(() => setGuideGone(true), GUIDE_GONE_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-      setGuideGone(false);
-    };
-  }, [isConnected, hasGuide]);
-
-  if (connectionState === ConnectionState.Disconnected) {
-    return (
-      <div className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/10">
-        <p className="font-semibold">{l.roomEnded}</p>
-        <p className="mt-2 text-sm text-slate-300">{l.guideClosedSession}</p>
-      </div>
-    );
+  function statusText(): string {
+    if (!isConnected) return l.connecting;
+    if (guides.length === 0) return l.waitingForGuide;
+    if (!isGuideSpeaking) return l.guideNotSpeaking;
+    return l.connectedLive;
   }
 
-  if (guideGone) {
-    return (
-      <div className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/10">
-        <p className="font-semibold">{l.roomEnded}</p>
-        <p className="mt-2 text-sm text-slate-300">{l.guideLeft}</p>
-      </div>
-    );
-  }
+  const isLive = isConnected && isGuideSpeaking;
 
   return (
     <>
       <RoomAudioRenderer />
       <div className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/10">
         <div className="flex items-center gap-3">
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              isConnected ? 'bg-green-400' : 'bg-yellow-400'
-            }`}
-          />
-          <p className="font-semibold">
-            {isConnected ? l.connectedLive : l.connecting}
-          </p>
+          <span className={`h-2.5 w-2.5 rounded-full ${isLive ? 'bg-green-400' : 'bg-yellow-400'}`} />
+          <p className="font-semibold">{statusText()}</p>
         </div>
-        <p className="mt-2 text-sm leading-6 text-slate-300">{l.audioPlaying}</p>
+        <p className="mt-2 text-sm leading-6 text-slate-300">{isLive ? l.audioPlaying : l.keepPageOpen}</p>
         <StartAudio
           label={l.startListening}
           className="mt-4 w-full rounded-full bg-white px-5 py-4 text-sm font-semibold text-slate-950"
@@ -89,25 +58,33 @@ function ActiveListener() {
 
 export function ListenerRoom({ listenerToken, wsUrl, roomTitle, guideName, status, expiresAt }: ListenerRoomProps) {
   const [token, setToken] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loss, setLoss] = useState<ConnectionLoss | null>(status === 'active' ? null : status);
   const { t } = useTranslation();
   const { listenerRoom: l } = t;
-  const isActive = status === 'active';
+
+  // Clearing the token unmounts LiveKitRoom, so a finished session can never reconnect by itself.
+  const endSession = useCallback((nextLoss: ConnectionLoss) => {
+    setToken(null);
+    setLoss(nextLoss);
+  }, []);
+  const handleDisconnected = useCallback(
+    (reason?: DisconnectReason) => endSession(lossFromReason(reason)),
+    [endSession],
+  );
+  const handleError = useCallback(() => endSession('dropped'), [endSession]);
 
   async function handleStart() {
-    try {
-      const params = new URLSearchParams({ listenerToken, role: 'listener' });
-      const res = await fetch(`/api/livekit-token?${params.toString()}`);
-      const data: { token?: string; error?: string } = await res.json();
-      if (data.token) {
-        setToken(data.token);
-      } else {
-        setError(data.error ?? 'Failed to get token');
-      }
-    } catch {
-      setError('Could not connect. Please try again.');
+    const result = await requestToken({ listenerToken, role: 'listener' });
+
+    if ('token' in result) {
+      setLoss(null);
+      setToken(result.token);
+    } else {
+      setLoss(result.loss);
     }
   }
+
+  const isClosed = loss === 'ended' || loss === 'expired';
 
   return (
     <main className="min-h-screen bg-slate-950 px-6 py-12 text-white">
@@ -122,61 +99,42 @@ export function ListenerRoom({ listenerToken, wsUrl, roomTitle, guideName, statu
           </p>
         )}
         <p className="mt-2 text-sm text-slate-400">
-          {l.expiresAt} {formatDateTime(expiresAt)}
+          {l.expiresAt} <LocalTime value={expiresAt} />
         </p>
 
-        {!isActive && (
+        {isClosed && (
           <div className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/10">
-            <p className="font-semibold">
-              {status === 'ended' ? l.roomEnded : l.roomExpired}
-            </p>
+            <p className="font-semibold">{loss === 'ended' ? l.roomEnded : l.roomExpired}</p>
             <p className="mt-2 text-sm text-slate-300">
-              {status === 'ended' ? l.guideClosedSession : l.sessionExpired}
+              {loss === 'ended' ? l.guideClosedSession : l.sessionExpired}
             </p>
           </div>
         )}
 
-        {isActive && error && (
-          <div className="mt-8">
-            <p className="text-sm text-red-400">{error}</p>
-            <button
-              onClick={() => {
-                setError(null);
-                handleStart();
-              }}
-              className="mt-4 w-full rounded-full bg-white px-5 py-4 text-sm font-semibold text-slate-950"
-            >
-              {l.retry}
-            </button>
-          </div>
-        )}
-
-        {isActive && !error && !token && (
+        {!isClosed && !token && (
           <>
             <div className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/10">
-              <p className="font-semibold">{l.putOnEarphones}</p>
-              <p className="mt-2 text-sm leading-6 text-slate-300">{l.tapToJoin}</p>
+              <p className="font-semibold">{loss ? l.connectionLost : l.putOnEarphones}</p>
+              <p className="mt-2 text-sm leading-6 text-slate-300">{loss ? l.connectionLostHint : l.tapToJoin}</p>
             </div>
             <button
               onClick={handleStart}
               className="mt-8 w-full rounded-full bg-white px-5 py-4 text-sm font-bold text-slate-950"
             >
-              {l.startListening}
+              {loss ? l.retry : l.startListening}
             </button>
           </>
         )}
 
-        {isActive && !error && token && (
+        {token && (
           <LiveKitRoom
             serverUrl={wsUrl}
             token={token}
             connect
             audio={false}
             video={false}
-            onError={(roomError) => {
-              setToken(null);
-              setError(roomError.message);
-            }}
+            onDisconnected={handleDisconnected}
+            onError={handleError}
           >
             <ActiveListener />
           </LiveKitRoom>

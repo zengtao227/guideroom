@@ -13,7 +13,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <LanguageProvider>
-          <header className="fixed right-4 top-4 z-50">
+          <header className="absolute right-4 top-4 z-50">
             <LanguageSwitcher />
           </header>
           {children}

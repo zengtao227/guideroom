@@ -14,7 +14,7 @@ export function LanguageSwitcher() {
           onClick={() => setLocale(code)}
           className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
             locale === code
-              ? 'bg-slate-950 text-white'
+              ? 'bg-slate-950 text-white ring-1 ring-white/70'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >

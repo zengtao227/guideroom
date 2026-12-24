@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { LocalTime } from '@/components/LocalTime';
 import { useTranslation } from '@/contexts/LanguageContext';
 import { GuideAudio } from './GuideAudio';
 
@@ -17,10 +19,6 @@ type GuideRoomShellProps = {
   wsUrl: string;
 };
 
-function formatDateTime(value: string): string {
-  return value.replace('T', ' ').slice(0, 16) + ' UTC';
-}
-
 export function GuideRoomShell({
   roomId,
   guideToken,
@@ -36,6 +34,17 @@ export function GuideRoomShell({
   const { t } = useTranslation();
   const { guideRoom: g } = t;
   const isActive = status === 'active';
+  const [isCopied, setIsCopied] = useState(false);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(listenerUrl);
+      setIsCopied(true);
+    } catch {
+      // Some in-app browsers block the clipboard; the link stays visible for manual copying.
+      setIsCopied(false);
+    }
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-950">
@@ -54,22 +63,9 @@ export function GuideRoomShell({
             {g.roomId} {roomId}
           </p>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-              <p className="text-xs uppercase text-slate-500">{g.status}</p>
-              <p className="mt-2 font-semibold">
-                {status === 'active' ? g.statusActive : status === 'ended' ? g.statusEnded : g.statusExpired}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-              <p className="text-xs uppercase text-slate-500">{g.sessionTime}</p>
-              <p className="mt-2 font-semibold">{durationHours}h</p>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-              <p className="text-xs uppercase text-slate-500">{g.expiresAt}</p>
-              <p className="mt-2 text-sm font-semibold">{formatDateTime(expiresAt)}</p>
-            </div>
-          </div>
+          <p className="mt-1 text-sm text-slate-400">
+            {g.expiresAt} <LocalTime value={expiresAt} /> ({durationHours}h)
+          </p>
 
           {isActive ? (
             <GuideAudio roomId={roomId} guideToken={guideToken} wsUrl={wsUrl} />
@@ -82,7 +78,7 @@ export function GuideRoomShell({
           )}
         </div>
 
-        <aside className="rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
+        <aside className="order-first rounded-3xl bg-white p-8 text-center lg:order-none shadow-sm ring-1 ring-slate-200">
           {isActive ? (
             <>
               <img
@@ -97,6 +93,12 @@ export function GuideRoomShell({
               >
                 {listenerUrl}
               </a>
+              <button
+                onClick={copyLink}
+                className="mt-4 w-full rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-800"
+              >
+                {isCopied ? g.linkCopied : g.copyLink}
+              </button>
             </>
           ) : (
             <div className="flex h-56 items-center justify-center rounded-2xl bg-slate-100 p-6 text-sm text-slate-500">
