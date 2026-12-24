@@ -104,60 +104,12 @@ sudo docker compose logs -f  # 查看日志
 
 ---
 
-## 微信小程序（已停用）
+## 已放弃：微信小程序
 
-> 2026-12-24 起不再推进小程序，只做网页版。中继服务 `guideroom-relay` 已停止（`pm2 stop` + `pm2 save`），`/relay-api`、`/relay-ws` 返回 502 属正常。
-> 小程序代码 `miniprogram/` 已删除，最后一版在提交 `41f2649`。若要恢复：先把 `server/` 的 `ws` 升到 8.23.0 以上；导游端录音格式 `aac` 不支持分片回调（微信官方只支持 mp3、pcm），需要改。
-> **网页版不经过这个中继**：网页版的声音走 LiveKit（见上方「架构」），它一直在运行，不要停。
+2026-12-24 起只做网页版。小程序 `miniprogram/` 和只给它用的中继 `server/`（`guideroom-relay`）都已删除，服务器上的进程和 Caddy 转发也已清掉。最后一版代码在提交 `41f2649`。
 
-两套产品的音频通道互相独立：
-
-| 产品 | 目标市场 | 音频后端 | 服务器 |
-|------|---------|---------|--------|
-| Web app（现有） | 欧洲/全球 | LiveKit WebRTC | VPS :3001 |
-| 微信小程序（新） | 中国 | WebSocket 音频中继 | VPS :3002/:3003（测试） → 国内 ECS（正式） |
-
-### 中继服务器（`server/`）
-
-| 端点 | 说明 |
-|------|------|
-| `POST /relay-api/rooms` | 创建房间，返回 `{ roomId, listenerToken, guideToken, expiresAt, title }` |
-| `GET /relay-api/rooms/:listenerToken` | 用听众 capability 查询公开房间信息 |
-| `wss://guideroom.zengsg.dpdns.org/relay-ws?roomId=X&guideToken=Y&role=guide` | 导游 WebSocket 音频发布，需要私有导游 capability |
-| `wss://guideroom.zengsg.dpdns.org/relay-ws?listenerToken=Y&role=listener` | 听众 WebSocket 音频收听，只使用听众 capability |
-
-### 中继服务器管理（VPS）
-
-```bash
-ssh frank "pm2 status guideroom-relay"
-ssh frank "pm2 logs guideroom-relay --lines 50"
-ssh frank "pm2 restart guideroom-relay"
-```
-
-pm2 已配置开机自启（`pm2-opc.service` systemd unit，`pm2 save` 已保存进程列表）。
-
-### 部署中继服务器（首次）
-
-```bash
-ssh frank "cd /data/projects/guideroom && git pull && cd server && npm install && npm run build"
-ssh frank "pm2 start /data/projects/guideroom/server/ecosystem.config.js && pm2 save"
-```
-
-更新代码后重启：
-```bash
-ssh frank "cd /data/projects/guideroom && git pull && cd server && npm run build && pm2 restart guideroom-relay"
-```
-
-### Caddy 配置（需手动更新一次）
-
-将 `/etc/caddy/Caddyfile` 中的 guideroom 块改为：
-```
-guideroom.zengsg.dpdns.org {
-    reverse_proxy /relay-api/* localhost:4002
-    reverse_proxy /relay-ws    localhost:4003
-    reverse_proxy *            localhost:3001
-}
-```
+- 网页版的声音走 LiveKit（见上方「架构」），与这个中继无关。
+- 若要恢复：`ws` 需 8.23.0 以上；导游端录音格式 `aac` 不支持分片回调（微信官方只支持 mp3、pcm），需要改。
 
 ---
 
@@ -167,14 +119,6 @@ guideroom.zengsg.dpdns.org {
 
 - [x] Web 版：首页、创建房间、导游控制台、听众收听（EN/ZH/DE/FR）
 - [x] LiveKit 自建于 VPS，WebRTC 音频正常
-- [x] 微信小程序：三页骨架（index/guide/listener）
-- [x] 中继服务器：HTTP API + WebSocket 音频广播，部署于 VPS (PM2, port 4002/4003)
-- [x] Caddy 路由更新，公网 HTTPS 接口验证通过
-- [x] relay server：30s server-side ping（防 Cloudflare 100s 超时）
-- [x] relay server：导游断线 10 分钟宽限期，断线时通知听众倒计时，重连时自动恢复
-- [x] relay server：文字/二进制消息分离转发（支持 mimeType 协商）
-- [x] 删除公开浏览器中继测试页 `/relay-test.html`，避免公开页面绕过正式 capability 流程
-- [x] pm2 开机自启（pm2-opc.service systemd）
 
 ### 待完成
 
