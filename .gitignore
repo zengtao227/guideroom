@@ -12,4 +12,3 @@ dist
 coverage
 .playwright-cli/
 *.tsbuildinfo
-miniprogram/project.private.config.json

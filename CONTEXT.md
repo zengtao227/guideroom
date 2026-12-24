@@ -107,9 +107,10 @@ sudo docker compose logs -f  # 查看日志
 ## 微信小程序（已停用）
 
 > 2026-12-24 起不再推进小程序，只做网页版。中继服务 `guideroom-relay` 已停止（`pm2 stop` + `pm2 save`），`/relay-api`、`/relay-ws` 返回 502 属正常。
-> 以下内容仅作存档。若要恢复：先把 `server/` 的 `ws` 升到 8.23.0 以上；导游端录音格式 `aac` 不支持分片回调（微信官方只支持 mp3、pcm），需要改。
+> 小程序代码 `miniprogram/` 已删除，最后一版在提交 `41f2649`。若要恢复：先把 `server/` 的 `ws` 升到 8.23.0 以上；导游端录音格式 `aac` 不支持分片回调（微信官方只支持 mp3、pcm），需要改。
+> **网页版不经过这个中继**：网页版的声音走 LiveKit（见上方「架构」），它一直在运行，不要停。
 
-两套产品并行，互不干扰：
+两套产品的音频通道互相独立：
 
 | 产品 | 目标市场 | 音频后端 | 服务器 |
 |------|---------|---------|--------|
@@ -157,13 +158,6 @@ guideroom.zengsg.dpdns.org {
     reverse_proxy *            localhost:3001
 }
 ```
-
-### 小程序发布前提条件
-
-- 注册微信小程序开发者账号（企业主体）
-- 将 `miniprogram/project.config.json` 中 `YOUR_APPID_HERE` 替换为真实 AppID
-- 在微信公众平台后台将 `guideroom.zengsg.dpdns.org` 加入合法域名白名单
-- 正式对中国用户上线时，将中继服务器迁移至国内 ECS
 
 ---
 
